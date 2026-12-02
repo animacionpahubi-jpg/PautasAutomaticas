@@ -1,5 +1,7 @@
 # Traspaso del proyecto Pautas Automáticas
 
+> **Diciembre de 2026:** las pautas de Pahubi se crean y se encienden en la plataforma de control (https://pahubipaneldecontrol.online/advertising). Este bot queda para reportes y alertas, y no crea campañas salvo con `CREAR_CAMPANAS=si`. Ver la sección «Desde diciembre de 2026» del README.
+
 Escrito el 11 de noviembre de 2026 por Andres (sistemas@pahubi.com), que sale de Pahubi el **13 de noviembre de 2026**. Es para la persona que retome el bot y para Ivan.
 
 Si solo va a leer una parte, lea la **sección 1**: hay cuentas que hoy dependen de Andres y que se caen cuando él se vaya.
