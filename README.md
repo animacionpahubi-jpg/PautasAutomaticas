@@ -4,6 +4,27 @@ Bot de Telegram (**@metricas_pahubi_bot**) que arma, vigila y mide las pautas de
 
 > **Para quien retoma el proyecto:** lea primero [TRASPASO.md](TRASPASO.md). Ahí está cómo prenderlo, qué cuentas hay que pasar a su nombre y qué quedó pendiente.
 
+## Desde diciembre de 2026: las pautas se hacen en la plataforma
+
+Las pautas de **Pahubi** se proponen, aprueban, crean, encienden, pausan y miden en la **plataforma de control** (https://pahubipaneldecontrol.online/advertising, repo `plataformaweb`). Este bot queda **solo para reportes**: métricas, avisos de pedidos, resumen diario y avisos de corte.
+
+| Qué | Antes (este bot) | Ahora (plataforma) |
+|---|---|---|
+| Elegir el video | `candidatos_ig`: 2 veces la mediana en Instagram | La misma regla en Instagram, Facebook, YouTube y TikTok, con cada capítulo 2D junto en todas sus redes y su viabilidad («Bots» = worker de pautas) |
+| Armar la pauta | Claude por API en el PC | El manual con los datos reales (ventas, margen, pautas anteriores, tope mensual), más «Revisar con Claude» opcional, dentro del tope de IA |
+| Aprobar | ✅ y «Confirmar y crear» en Telegram | Plan y presupuesto en la plataforma, solo administradores |
+| Crear | Windsor (Meta) y la API de TikTok, encendida al confirmar | La API de Meta y la de TikTok (Spark Ads), **siempre en pausa**; un administrador la enciende y la pausa desde la plataforma |
+| Medir | Windsor, GA4 y WooCommerce por UTM | API de Meta (solo lectura) por UTM, y ventas por UTM en WooCommerce y en la tienda nueva |
+| Estado | `estado.json` en el PC | PostgreSQL en la VM de AWS |
+
+**En el bot:**
+- Los botones de crear (`ig_ok`, `ig_si`, `tt_ok`, `tt_si`) responden con el enlace a la plataforma. Solo vuelven a crear si se pone `CREAR_CAMPANAS=si` en `.env`, por ejemplo si la plataforma se cae.
+- Se quitó el flujo `eva_ok`, que hacía un boost en Facebook con un solo clic.
+- El ⏸ de TikTok (`eva_ttpausa`) ahora marca la campaña como pausada solo si TikTok la pausó de verdad; antes se marcaba aunque fallara.
+- Las cuentas de **Eva** no se llevaron a la plataforma: siguen en este bot.
+
+Detalle de lo que se puede automatizar en cada red: `docs/VIABILIDAD_PAUTAS.md` del repo `plataformaweb`.
+
 ## Qué hace, en una frase
 
 Usted le dice al bot **para qué** quiere la pauta y **cuánta plata y cuántos días**. El bot escoge la mejor publicación que ya existe, configura todo con lo aprendido en las pautas anteriores y se la muestra lista. **Nada se publica sin que una persona toque ✅ y confirme.**

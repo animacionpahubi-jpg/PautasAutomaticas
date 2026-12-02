@@ -38,6 +38,14 @@ def cargar_env():
 
 
 ENV = cargar_env()
+
+# Desde diciembre de 2026 las pautas se crean, encienden y pausan desde la plataforma de control
+# (https://pahubipaneldecontrol.online/advertising), con aprobación del plan y del presupuesto y tope mensual.
+# El bot queda para reportes, alertas de pedidos y avisos de corte. Solo crea campañas si CREAR_CAMPANAS=si.
+CREAR_CAMPANAS = ENV.get("CREAR_CAMPANAS", "").strip().lower() == "si"
+PLATAFORMA_PAUTAS = "https://pahubipaneldecontrol.online/advertising"
+MENSAJE_PLATAFORMA = ("Las pautas ya no se crean desde el bot: ármala y apruébala en la plataforma de control "
+                      f"({PLATAFORMA_PAUTAS}). Allí se crea en pausa y un administrador la enciende.")
 TG = f"https://api.telegram.org/bot{ENV['TELEGRAM_TOKEN']}"
 CUENTA_PAHUBI = ENV.get("META_CUENTA_PAHUBI", "2071312623652434")
 AUTORIZADOS = {x.strip() for x in ENV.get("ALLOWED_CHAT_IDS", "").split(",") if x.strip()}
@@ -593,8 +601,7 @@ def teclado_propuesta(post_fb, p):
         [{"text": marca({"co": "CO 25–60", "jov": "CO 18–44", "lat": "+LatAm"}[k],
                         k == p["publico"]), "callback_data": f"eva_a:{post_fb}:{k}"}
          for k in EVA_PUBLICOS],
-        [{"text": "✅ Aprobar", "callback_data": f"eva_ok:{post_fb}"},
-         {"text": "❌ Rechazar", "callback_data": f"eva_no:{post_fb}"}],
+        [{"text": "❌ Descartar", "callback_data": f"eva_no:{post_fb}"}],
     ]}
 
 
@@ -662,53 +669,6 @@ def texto_tiktok(v):
         "(Si usas «Promocionar» desde la app, el bot no la ve.)",
     ]
     return "\n".join(lineas)
-
-
-def aprobar_eva(estado, post_fb, quien):
-    activa = promo_activa(estado)
-    if activa:
-        return (f"Ya hay una promoción activa («{html.escape(activa['texto'][:50])}») hasta el "
-                f"{datetime.fromtimestamp(activa['fin'], TZ_BOGOTA):%d/%m}. Una a la vez.")
-    propuesta = estado.get("eva_propuestas", {}).get(post_fb)
-    if not propuesta:
-        return "Esa propuesta ya no está vigente."
-    campana = estado.get("eva_campana")
-    if not campana:
-        campana = buscar_id(accion_eva("create_campaign", {
-            "name": "EVA_Bot_Promociones", "objective": "OUTCOME_ENGAGEMENT",
-            "special_ad_categories": [], "is_adset_budget_sharing_enabled": False,
-            "status": "active"}), "campaign_id", "id")
-        if not campana:
-            return "Windsor no devolvió el id de la campaña; revisa Ads Manager."
-        estado["eva_campana"] = campana
-        guardar_estado(estado)
-    inicio = datetime.now(TZ_BOGOTA)
-    fin = inicio + timedelta(days=propuesta["dias"])
-    nombre = f"Eva bot · {propuesta['texto'][:30]} · {inicio:%d-%m}"
-    conjunto = buscar_id(accion_eva("create_adset", {
-        "campaign_id": campana, "name": nombre, "optimization_goal": "POST_ENGAGEMENT",
-        "billing_event": "IMPRESSIONS", "destination_type": "ON_POST",
-        "daily_budget": propuesta["presupuesto"], "end_time": fin.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "promoted_object": {"page_id": EVA_PAGINA},
-        "targeting": EVA_PUBLICOS[propuesta["publico"]][1], "status": "active"}),
-        "adset_id", "id")
-    if not conjunto:
-        return "Windsor no devolvió el id del conjunto de anuncios; revisa Ads Manager."
-    try:
-        anuncio = buscar_id(accion_eva("boost_post", {
-            "adset_id": conjunto, "post_id": post_fb, "name": nombre, "status": "active"}),
-            "ad_id", "id")
-    except Exception:
-        accion_eva("pause_adset", {"adset_id": conjunto})  # no dejar nada gastando a medias
-        raise
-    estado.setdefault("eva_promos", []).append({
-        "adset_id": conjunto, "ad_id": anuncio, "post_fb": post_fb, "texto": propuesta["texto"],
-        "inicio": inicio.timestamp(), "fin": fin.timestamp(), "aprobo": quien})
-    estado["eva_propuestas"].pop(post_fb, None)
-    guardar_estado(estado)
-    return (f"✅ Promoción creada y activa: {cop(propuesta['presupuesto'])}/día hasta el "
-            f"{fin:%d/%m} · {EVA_PUBLICOS[propuesta['publico']][0]}.\n"
-            f"Te mando el resultado cada mañana con la opción de pausarla.")
 
 
 def pausar_eva(estado, conjunto):
@@ -2810,13 +2770,14 @@ def atender_boton(estado, consulta):
            parse_mode="HTML", disable_web_page_preview=True,
            reply_markup=teclado_propuesta(post_fb, p))
         return
+    # Crear campañas quedó en la plataforma (también apaga el boost de Eva con un clic, eva_ok)
+    if accion in ("eva_ok", "ig_ok", "ig_si", "tt_ok", "tt_si") and (accion == "eva_ok" or not CREAR_CAMPANAS):
+        enviar(chat_id, MENSAJE_PLATAFORMA)
+        return
     # Quitar los botones para que no se pueda aprobar dos veces.
     tg("editMessageReplyMarkup", chat_id=chat_id, message_id=mensaje,
        reply_markup={"inline_keyboard": []})
-    if accion == "eva_ok":
-        enviar(chat_id, "Creando la promoción en Meta…")
-        enviar(chat_id, aprobar_eva(estado, dato, quien))
-    elif accion == "eva_no":
+    if accion == "eva_no":
         estado.get("eva_propuestas", {}).pop(dato, None)
         guardar_estado(estado)
         enviar(chat_id, "Listo, no se promociona.")
@@ -2862,12 +2823,17 @@ def atender_boton(estado, consulta):
         guardar_estado(estado)
         enviar(chat_id, "Listo, no se promociona en TikTok.")
     elif accion == "eva_ttpausa":
+        # Primero se pausa en TikTok; solo si funcionó se marca como pausada (antes se marcaba aunque fallara)
+        try:
+            windsor_mcp("execute_action", {"connector": "tiktok", "account": EVA_TIKTOK_ADS,
+                                           "action": "pause_campaign", "params": {"campaign_id": dato}})
+        except Exception as error:
+            enviar(chat_id, f"⚠️ No se pudo pausar en TikTok ({error}). Sigue gastando: páusala a mano ya.")
+            return
         for promo in estado.get("tt_promos", []):
             if dato in (promo.get("campaign_id"), estado.get("tt_campana")):
                 promo["pausada"] = True
         guardar_estado(estado)
-        windsor_mcp("execute_action", {"connector": "tiktok", "account": EVA_TIKTOK_ADS,
-                                       "action": "pause_campaign", "params": {"campaign_id": dato}})
         enviar(chat_id, "⏸ Campaña de TikTok pausada.")
 
 
