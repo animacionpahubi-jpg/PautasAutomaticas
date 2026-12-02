@@ -22,6 +22,7 @@ Las pautas de **Pahubi** se proponen, aprueban, crean, encienden, pausan y miden
 - Se quitó el flujo `eva_ok`, que hacía un boost en Facebook con un solo clic.
 - El ⏸ de TikTok (`eva_ttpausa`) ahora marca la campaña como pausada solo si TikTok la pausó de verdad; antes se marcaba aunque fallara.
 - Las cuentas de **Eva** no se llevaron a la plataforma: siguen en este bot.
+- **Cuenta de Meta de las pautas de Pahubi (decidido el 2026-12-02):** la plataforma pauta en `985229220947066` (PAHUBI ANIMACION). La `2071312623652434` de la regla de abajo es la que usaba este bot.
 
 Detalle de lo que se puede automatizar en cada red: `docs/VIABILIDAD_PAUTAS.md` del repo `plataformaweb`.
 
